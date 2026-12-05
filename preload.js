@@ -1,0 +1,11 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('clawdDesktop', {
+  setIgnoreMouseEvents: (ignore) => ipcRenderer.send('set-ignore-mouse', Boolean(ignore)),
+  hideWindow: () => ipcRenderer.send('toggle-visibility', false),
+  writeClipboard: (text) => ipcRenderer.send('write-clipboard', String(text || '')),
+  openTarget: (target) => ipcRenderer.send('open-target', String(target || '')),
+  onClipboardChange: (cb) => ipcRenderer.on('clipboard-changed', (_, text) => cb(text)),
+  onSystemStats: (cb) => ipcRenderer.on('system-stats', (_, stats) => cb(stats)),
+  onOpenVault: (cb) => ipcRenderer.on('open-vault', () => cb())
+});

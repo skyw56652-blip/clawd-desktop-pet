@@ -1,0 +1,2389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Clawd · 3D 桌面电子宠物小橘怪</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --clawd: #d97757;
+      --clawd-glow: rgba(217, 119, 87, 0.35);
+      --glass: rgba(18, 20, 30, 0.78);
+      --border: rgba(255, 226, 204, 0.2);
+      --border-hi: rgba(244, 178, 134, 0.65);
+      --text: #faf6f0;
+      --muted: rgba(232, 224, 214, 0.65);
+      --gold: #f6c96e;
+      --green: #5ee6a0;
+      --red: #ff6b6b;
+      --font: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font);
+      color: var(--text);
+      background: radial-gradient(circle at 50% 42%, #242130 0%, #12131d 70%, #0b0c12 100%);
+      transition: background 0.5s ease;
+    }
+
+    body.day-mode {
+      background: radial-gradient(circle at 50% 35%, #f3ece2 0%, #e1d6c7 70%, #cfc1ae 100%);
+      color: #2b241f;
+    }
+
+    body.electron-transparent {
+      background: transparent !important;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Speech Bubble above Clawd */
+    .speech-bubble {
+      position: fixed;
+      z-index: 25;
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      background: rgba(20, 22, 34, 0.88);
+      border: 1px solid var(--border-hi);
+      color: #fff8f0;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      transition: opacity 0.28s ease;
+    }
+
+    .speech-bubble.show { opacity: 1; }
+
+    /* Top Minimal Status Bar (hidden automatically in Electron desktop mode unless toggled) */
+    .top-hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 15;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    body.electron-transparent .top-hud,
+    body.electron-transparent .bottom-dock {
+      display: none;
+    }
+
+    .status-card {
+      pointer-events: auto;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-radius: 14px;
+      padding: 9px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 196px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+      color: #faf6f0;
+    }
+
+    .pet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .pet-name {
+      font-weight: 700;
+      font-size: 14px;
+      color: #ffbfa6;
+      letter-spacing: 0.04em;
+    }
+
+    .pet-badge {
+      font-size: 10.5px;
+      background: rgba(217, 119, 87, 0.24);
+      border: 1px solid rgba(217, 119, 87, 0.55);
+      color: #ffd7c4;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+
+    .bars {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px 10px;
+    }
+
+    .bar-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .bar-track {
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .top-pills {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .btn {
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #faf6f0;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--border-hi);
+      background: rgba(217, 119, 87, 0.24);
+      transform: translateY(-1px);
+    }
+
+    .btn.active {
+      border-color: var(--clawd);
+      background: rgba(217, 119, 87, 0.36);
+      color: #ffffff;
+      box-shadow: 0 0 14px var(--clawd-glow);
+    }
+
+    /* Bottom Play Dock (Browser / Mobile Preview) */
+    .bottom-dock {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      background: var(--glass);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-radius: 18px;
+      padding: 8px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      max-width: min(96vw, 760px);
+      box-shadow: 0 14px 38px rgba(0, 0, 0, 0.36);
+    }
+
+    /* Right-Click Radial / Floating Context Menu (Works in Both Electron & Browser!) */
+    .radial-menu {
+      position: fixed;
+      z-index: 40;
+      display: none;
+      width: 248px;
+      background: rgba(16, 18, 28, 0.92);
+      border: 1px solid var(--border-hi);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+      color: #faf6f0;
+    }
+
+    .radial-menu.open { display: block; }
+
+    .rm-section-title {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: #ffbfa6;
+      margin: 4px 4px 6px;
+      text-transform: uppercase;
+    }
+
+    .rm-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .rm-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #faf6f0;
+      border-radius: 9px;
+      padding: 7px 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.16s ease;
+    }
+
+    .rm-btn:hover {
+      background: rgba(217, 119, 87, 0.3);
+      border-color: var(--clawd);
+    }
+
+    /* Clipboard + Todo + Wardrobe + Quick Launch Utility Modal */
+    .utility-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 45;
+      width: min(92vw, 400px);
+      max-height: 78vh;
+      background: rgba(16, 18, 28, 0.94);
+      border: 1px solid var(--border-hi);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-radius: 18px;
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      color: #faf6f0;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+    }
+
+    .utility-panel.open { display: flex; }
+
+    .up-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: 8px;
+    }
+
+    .up-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .up-tab.active {
+      color: #fff;
+      background: rgba(217, 119, 87, 0.28);
+      border-color: var(--clawd);
+    }
+
+    .up-close {
+      margin-left: auto;
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 18px;
+      cursor: pointer;
+      padding: 0 6px;
+    }
+
+    .up-body {
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 52vh;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .text-input {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 9px;
+      padding: 7px 10px;
+      color: #fff;
+      font-size: 12.5px;
+      outline: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .text-input:focus { border-color: var(--clawd); }
+
+    .list-item {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+    }
+
+    .list-item.done span.txt {
+      text-decoration: line-through;
+      opacity: 0.48;
+    }
+
+    .list-item span.txt {
+      flex: 1;
+      word-break: break-all;
+      line-height: 1.4;
+    }
+
+    .mini-act {
+      background: rgba(255, 255, 255, 0.08);
+      border: none;
+      color: #ffd7c4;
+      border-radius: 6px;
+      padding: 4px 7px;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .mini-act:hover { background: rgba(217, 119, 87, 0.45); }
+
+    /* Mischief Pixel Sticky Note */
+    .pixel-note {
+      position: fixed;
+      right: 16px;
+      top: 52%;
+      z-index: 30;
+      width: 196px;
+      background: #fff3b8;
+      color: #261f18;
+      border: 3px solid #2b211a;
+      box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.45);
+      border-radius: 6px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.45;
+      transform: translateX(240px) rotate(-2deg);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: auto;
+    }
+    .pixel-note.show { transform: translateX(0) rotate(-2deg); }
+    .pixel-note-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 11px;
+      color: #b84b2a;
+      margin-bottom: 5px;
+      border-bottom: 1px dashed rgba(43, 33, 26, 0.25);
+      padding-bottom: 3px;
+    }
+    .pixel-note-close {
+      background: none; border: none; font-weight: 700; cursor: pointer; color: #261f18; font-size: 14px;
+    }
+
+    /* Typing Combo Pill */
+    .combo-pill {
+      position: fixed;
+      top: 126px;
+      left: 50%;
+      transform: translateX(-50%) scale(0.85);
+      z-index: 26;
+      pointer-events: none;
+      background: linear-gradient(135deg, rgba(255, 118, 56, 0.9), rgba(255, 198, 66, 0.9));
+      color: #1f120b;
+      font-weight: 800;
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      box-shadow: 0 6px 20px rgba(255, 130, 56, 0.45);
+      opacity: 0;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .combo-pill.show { opacity: 1; transform: translateX(-50%) scale(1.0); }
+
+    /* Boss-Key Stealth Overlay (Browser Preview Mode) */
+    #stealth-restore {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 60;
+      display: none;
+    }
+
+    body.stealth-hidden #stage,
+    body.stealth-hidden .top-hud,
+    body.stealth-hidden .bottom-dock,
+    body.stealth-hidden .speech-bubble {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    body.stealth-hidden #stealth-restore { display: inline-flex; }
+
+    @media (max-width: 640px) {
+      .top-hud { top: 12px; left: 10px; right: 10px; flex-direction: column; align-items: stretch; gap: 6px; }
+      .status-card { min-width: 0; width: 100%; padding: 7px 11px; }
+      .top-pills { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+      .top-pills .btn { justify-content: center; padding: 5px 2px; font-size: 10px; letter-spacing: 0; }
+      .bottom-dock { width: 94vw; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; border-radius: 16px; }
+      .bottom-dock .btn { justify-content: center; padding: 7px 4px; font-size: 11.5px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" aria-label="3D 桌面电子宠物小橘怪 Clawd"></div>
+  <div id="speech-bubble" class="speech-bubble"></div>
+  <div id="combo-pill" class="combo-pill">⌨️ COMBO x0 🔥</div>
+  <div id="pixel-note" class="pixel-note">
+    <div class="pixel-note-head"><span>🐾 Clawd 递来的小纸条</span><button id="note-close" class="pixel-note-close" type="button">×</button></div>
+    <div id="pixel-note-body"></div>
+  </div>
+
+  <button id="stealth-restore" class="btn active" type="button">👻 呼出小橘怪</button>
+
+  <!-- Browser / Mobile Preview Top HUD -->
+  <header class="top-hud">
+    <div class="status-card">
+      <div class="pet-header">
+        <span class="pet-name">Clawd · 小橘怪</span>
+        <span id="bond-badge" class="pet-badge">亲密 Lv.1</span>
+      </div>
+      <div class="bars">
+        <div class="bar-item">
+          <span>算力 Tokens</span>
+          <div class="bar-track"><div id="bar-tokens" class="bar-fill" style="width:82%;background:#f6c96e;"></div></div>
+        </div>
+        <div class="bar-item">
+          <span>心情 Mood</span>
+          <div class="bar-track"><div id="bar-mood" class="bar-fill" style="width:88%;background:#ff8a65;"></div></div>
+        </div>
+        <div class="bar-item">
+          <span>精力 Energy</span>
+          <div class="bar-track"><div id="bar-energy" class="bar-fill" style="width:90%;background:#5ee6a0;"></div></div>
+        </div>
+        <div class="bar-item">
+          <span id="pomo-label">专注 25:00</span>
+          <div class="bar-track"><div id="bar-pomo" class="bar-fill" style="width:0%;background:#7da6ff;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="top-pills">
+      <button id="btn-vault" class="btn" type="button">📋 剪贴板 &amp; 待办</button>
+      <button id="btn-pomo" class="btn" type="button">🍅 番茄钟</button>
+      <button id="btn-theme" class="btn" type="button">🌙 深夜灯</button>
+      <button id="btn-sound" class="btn active" type="button">🔊 音效</button>
+      <button id="btn-stealth" class="btn" type="button">👻 隐身</button>
+    </div>
+  </header>
+
+  <!-- Browser / Mobile Preview Bottom Dock -->
+  <footer class="bottom-dock">
+    <button id="act-token" class="btn" type="button">✨ 喂 Token</button>
+    <button id="act-bug" class="btn" type="button">🪲 放 Bug 虫</button>
+    <button id="act-laser" class="btn" type="button">🔴 激光笔</button>
+    <button id="act-cpu" class="btn" type="button">🔥 模拟过载</button>
+    <button id="act-wardrobe" class="btn" type="button">🎨 皮肤换装</button>
+    <button id="act-room" class="btn" type="button">🛋️ 工位</button>
+    <button id="act-disco" class="btn" type="button">🎵 声控蹦迪</button>
+    <button id="act-mischief" class="btn" type="button">😈 捣蛋</button>
+    <button id="act-menu" class="btn" type="button">🚀 更多</button>
+  </footer>
+
+  <!-- Right-Click / Quick Radial Menu -->
+  <div id="radial-menu" class="radial-menu">
+    <div class="rm-section-title">互动道具 · INTERACT</div>
+    <div class="rm-grid">
+      <button class="rm-btn" data-rm="token" type="button">✨ 喂 Token</button>
+      <button class="rm-btn" data-rm="bug" type="button">🪲 放 Bug 虫</button>
+      <button class="rm-btn" data-rm="laser" type="button">🔴 激光笔</button>
+      <button class="rm-btn" data-rm="pomo" type="button">🍅 番茄钟</button>
+      <button class="rm-btn" data-rm="vault" type="button">📋 剪贴板/待办</button>
+      <button class="rm-btn" data-rm="wardrobe" type="button">🎨 皮肤/换装</button>
+      <button class="rm-btn" data-rm="room" type="button">🛋️ 像素工位</button>
+      <button class="rm-btn" data-rm="disco" type="button">🎵 声控蹦迪</button>
+      <button class="rm-btn" data-rm="mischief" type="button">😈 捣蛋纸条</button>
+      <button class="rm-btn" data-rm="type" type="button">⌨️ 狂敲键盘</button>
+    </div>
+    <div class="rm-section-title">快捷启动槽 · LAUNCH</div>
+    <div id="rm-launch-grid" class="rm-grid"></div>
+    <div class="rm-grid" style="margin-bottom:0;">
+      <button class="rm-btn" data-rm="edit-launch" type="button">⚙ 编辑启动槽</button>
+      <button class="rm-btn" data-rm="hide" type="button">👻 一键隐身</button>
+    </div>
+  </div>
+
+  <!-- Utility Popup (Clipboard / Todo / Wardrobe / Launch Editor) -->
+  <div id="utility-panel" class="utility-panel">
+    <div class="up-tabs">
+      <button class="up-tab active" data-tab="todo" type="button">✅ 闪念待办</button>
+      <button class="up-tab" data-tab="clip" type="button">📋 剪贴板</button>
+      <button class="up-tab" data-tab="wardrobe" type="button">🎨 皮肤/换装</button>
+      <button class="up-tab" data-tab="room" type="button">🛋️ 工位</button>
+      <button class="up-tab" data-tab="launch" type="button">🚀 启动槽</button>
+      <button id="up-close" class="up-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div id="up-body" class="up-body"></div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    if (typeof THREE === 'undefined') return;
+
+    const desktopAPI = window.clawdDesktop || null;
+    if (desktopAPI) {
+      document.body.classList.add('electron-transparent');
+    }
+
+    // =========================================================================
+    // 1. PERSISTENT STATE (LOCALSTORAGE + DESKTOP SYNC)
+    // =========================================================================
+    const STORE_KEY = 'clawd_desktop_pet_v1';
+    const defaultStore = {
+      tokens: 82,
+      mood: 88,
+      energy: 90,
+      bondXP: 0,
+      coins: 120,
+      bugsSmashed: 0,
+      skin: 'classic', // classic | winter | matrix | golden
+      accessory: 'none',
+      furniture: { coffee: true, cactus: false, bed: false },
+      todos: [
+        { id: 1, text: '试着勾选这条待办，看小橘怪后空翻庆祝！', done: false },
+        { id: 2, text: '点下面「放 Bug 虫」看它一巴掌拍爆 Bug', done: false }
+      ],
+      clips: [
+        { id: 1, text: 'npm install && npm start', pinned: true },
+        { id: 2, text: 'TypeError: Cannot read properties of undefined', pinned: false }
+      ],
+      launchers: [
+        { name: 'VS Code', target: 'code', icon: '💻' },
+        { name: 'GitHub', target: 'https://github.com', icon: '🐙' },
+        { name: 'Bilibili', target: 'https://www.bilibili.com', icon: '📺' },
+        { name: '下载目录', target: '%USERPROFILE%\\Downloads', icon: '📁' }
+      ]
+    };
+
+    let store = JSON.parse(JSON.stringify(defaultStore));
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        store = Object.assign(store, saved);
+        store.furniture = Object.assign({ coffee: true, cactus: false, bed: false }, saved.furniture || {});
+        if (typeof store.coins !== 'number') store.coins = 120;
+        if (!store.skin) store.skin = 'classic';
+      }
+    } catch (_) {}
+
+    function saveStore() {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (_) {}
+    }
+
+    const runtime = {
+      soundOn: true,
+      dayMode: false,
+      laserMode: false,
+      pomoActive: false,
+      pomoRemain: 25 * 60,
+      cpuOverload: false,
+      sleepMode: false,
+      activeTab: 'todo',
+      uiOpen: false,
+      discoMode: false,
+      discoAudioReal: false,
+      discoBeat: 0,
+      mischiefMode: false,
+      mischiefTimer: 11.0,
+      typingCombo: 0,
+      typingDecay: 0
+    };
+
+    // =========================================================================
+    // 2. CUTE SYNTHESIZED WEB AUDIO SFX (ZERO EXTERNAL FILES)
+    // =========================================================================
+    class PetAudio {
+      constructor() { this.ctx = null; }
+      ensure() {
+        if (!runtime.soundOn) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        return this.ctx;
+      }
+      tone(f1, f2, dur = 0.14, type = 'sine', vol = 0.12) {
+        const ctx = this.ensure();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f1, now);
+        osc.frequency.exponentialRampToValueAtTime(f2, now + dur);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+      chirp() { this.tone(520, 860, 0.12, 'sine', 0.11); }
+      eat() { this.tone(420, 740, 0.09, 'triangle', 0.12); setTimeout(() => this.tone(680, 980, 0.1, 'sine', 0.1), 80); }
+      smash() { this.tone(190, 55, 0.18, 'sawtooth', 0.15); setTimeout(() => this.tone(660, 1180, 0.16, 'sine', 0.1), 90); }
+      grumpy() { this.tone(320, 180, 0.16, 'triangle', 0.12); }
+      celebrate() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          setTimeout(() => this.tone(f, f * 1.04, 0.18, 'sine', 0.11), i * 75);
+        });
+      }
+      keyClick() { this.tone(920 + Math.random() * 260, 420, 0.035, 'square', 0.045); }
+      beatPop(high) { this.tone(high ? 440 : 120, high ? 520 : 58, 0.09, high ? 'triangle' : 'sine', 0.07); }
+    }
+    const sfx = new PetAudio();
+
+    // =========================================================================
+    // 3. THREE.JS SCENE, LIGHTING & FLOATING DESK PLATFORM
+    // =========================================================================
+    const stage = document.getElementById('stage');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(40, window.innerWidth / Math.max(window.innerHeight, 1), 0.1, 100);
+    function updateCameraFraming() {
+      const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+      camera.aspect = aspect;
+      const dist = aspect < 1.0 ? Math.min(15.2, 8.8 / Math.max(aspect, 0.56)) : 9.4;
+      camera.position.set(0, aspect < 1.0 ? 3.2 : 2.8, dist);
+      camera.lookAt(0, 0.78, 0);
+      camera.updateProjectionMatrix();
+    }
+    updateCameraFraming();
+
+    // Soft matte vinyl-toy studio lighting (prevents harsh blown-out yellow top face!)
+    const hemiLight = new THREE.HemisphereLight('#ffeae0', '#3d3354', 0.88);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight('#fff5ec', 0.76);
+    dirLight.position.set(3.5, 6.5, 8.5);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.left = -7;
+    dirLight.shadow.camera.right = 7;
+    dirLight.shadow.camera.top = 7;
+    dirLight.shadow.camera.bottom = -7;
+    scene.add(dirLight);
+
+    const warmRim = new THREE.PointLight('#ff9b6a', 1.1, 18);
+    warmRim.position.set(-4, 3, -4);
+    scene.add(warmRim);
+
+    // Cozy desk platform (visible in browser preview, invisible shadow-catcher in Electron desktop mode)
+    const floorMat = desktopAPI
+      ? new THREE.ShadowMaterial({ opacity: 0.28 })
+      : new THREE.MeshStandardMaterial({ color: '#242536', roughness: 0.72, metalness: 0.15 });
+    const platform = new THREE.Mesh(
+      desktopAPI ? new THREE.PlaneGeometry(30, 30) : new THREE.CylinderGeometry(4.8, 5.1, 0.32, 48),
+      floorMat
+    );
+    if (desktopAPI) {
+      platform.rotation.x = -Math.PI / 2;
+      platform.position.y = 0;
+    } else {
+      platform.position.y = -0.16;
+    }
+    platform.receiveShadow = true;
+    scene.add(platform);
+
+    // Subtle glowing desk ring in browser mode
+    let deskRing = null;
+    if (!desktopAPI) {
+      deskRing = new THREE.Mesh(
+        new THREE.RingGeometry(4.55, 4.72, 64),
+        new THREE.MeshBasicMaterial({ color: '#d97757', transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+      );
+      deskRing.rotation.x = -Math.PI / 2;
+      deskRing.position.y = 0.01;
+      scene.add(deskRing);
+    }
+
+    // =========================================================================
+    // 4. 3D CLAWD MASCOT (TERRACOTTA BOX CREATURE + EYES + LEGS + ACCESSORIES)
+    // =========================================================================
+    const clawdRoot = new THREE.Group();
+    scene.add(clawdRoot);
+
+    const clawdBodyPivot = new THREE.Group();
+    clawdRoot.add(clawdBodyPivot);
+
+    // =========================================================================
+    // OFFICIAL CLAUDE CODE "CLAWD" 3D PIXEL-VOXEL SCULPTURE (11x6x4 GRID)
+    // Exact terminal sprite silhouette:
+    //    █████████     (Head top)
+    //    █ █████ █     (Wide-set recessed black rectangular pixel eyes)
+    //   ███████████    (Iconic protruding pixel side arms)
+    //    █████████     (Lower body)
+    //     █ █   █ █    (4 crisp pixel legs: two pairs with center gap)
+    // =========================================================================
+    const PX = 0.21; // Crisp voxel pixel unit
+    const PZ = 0.78; // Authentic chunky 3D voxel depth
+
+    // Official Claude Code warm coral-terracotta palette (#D97757)
+    const terracottaMat = new THREE.MeshStandardMaterial({
+      color: '#d97757',
+      roughness: 0.78,
+      metalness: 0.0
+    });
+    const terracottaShadeMat = new THREE.MeshStandardMaterial({
+      color: '#c46345',
+      roughness: 0.82,
+      metalness: 0.0
+    });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#141112', roughness: 0.45 });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+
+    // Helper to place a crisp pixel-aligned voxel block (cx, cy in pixel grid coords)
+    function makePixBlock(wPx, hPx, d, mat) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(wPx * PX, hPx * PX, d), mat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    }
+
+    // Main Torso Group (built with REAL 3D recessed eye pockets!)
+    const torso = new THREE.Group();
+    clawdBodyPivot.add(torso);
+
+    // Seamless crisp 9px x 4.6px official Clawd body block (zero face seams!)
+    const mainBlock = makePixBlock(9.0, 4.6, PZ, terracottaMat);
+    mainBlock.position.set(0, 0.94, 0);
+    torso.add(mainBlock);
+
+    // Iconic Protruding Side Pixel Arms (exact lower-middle crab/pixel silhouette!)
+    const leftArm = makePixBlock(1.2, 1.3, PZ * 0.72, terracottaMat);
+    leftArm.position.set(-5.1 * PX, 0.84, 0);
+    clawdBodyPivot.add(leftArm);
+
+    const rightArm = makePixBlock(1.2, 1.3, PZ * 0.72, terracottaMat);
+    rightArm.position.set(5.1 * PX, 0.84, 0);
+    clawdBodyPivot.add(rightArm);
+
+    // Official 4 Crisp Pixel Legs: two neat pairs [▌ ▌   ▌ ▌] with wide center gap!
+    const legs = [];
+    const legCols = [-3.3, -1.9, 1.9, 3.3];
+    legCols.forEach((col) => {
+      const leg = makePixBlock(0.92, 2.2, PZ * 0.58, terracottaShadeMat);
+      leg.position.set(col * PX, 0.23, 0);
+      clawdBodyPivot.add(leg);
+      legs.push(leg);
+    });
+
+    // Crisp 8-Bit Pixel Eye Overlay (renders authentic pixel expressions inside the recessed sockets!)
+    const faceCanvas = document.createElement('canvas');
+    faceCanvas.width = 256;
+    faceCanvas.height = 96;
+    const fctx = faceCanvas.getContext('2d');
+    fctx.imageSmoothingEnabled = false;
+    const faceTex = new THREE.CanvasTexture(faceCanvas);
+    faceTex.magFilter = THREE.NearestFilter;
+    faceTex.minFilter = THREE.NearestFilter;
+
+    let lastExprKey = '';
+    function drawFace(expr, lookX, lookY, blink) {
+      const lxOff = Math.round(lookX * 5);
+      const lyOff = Math.round(-lookY * 4);
+      const key = `${expr}|${lxOff}|${lyOff}|${blink ? 1 : 0}`;
+      if (key === lastExprKey) return;
+      lastExprKey = key;
+
+      fctx.clearRect(0, 0, 256, 96);
+      const lx = 58 + lxOff;
+      const rx = 198 + lxOff;
+      const cy = 48 + lyOff;
+
+      // Keep pure iconic deadpan pixel eyes in idle; crisp 8-bit pixel symbols for emotions!
+      if (blink || expr === 'sleep') {
+        fctx.fillStyle = '#141112';
+        fctx.fillRect(42, 48, 32, 10);
+        fctx.fillRect(182, 48, 32, 10);
+      } else if (expr === 'happy') {
+        fctx.fillStyle = '#141112';
+        // Crisp 8-bit pixel ^ ^
+        fctx.fillRect(42, 46, 10, 12); fctx.fillRect(52, 34, 12, 12); fctx.fillRect(64, 46, 10, 12);
+        fctx.fillRect(182, 46, 10, 12); fctx.fillRect(192, 34, 12, 12); fctx.fillRect(204, 46, 10, 12);
+      } else if (expr === 'grumpy') {
+        fctx.fillStyle = '#141112';
+        // Crisp 8-bit pixel > <
+        fctx.fillRect(42, 30, 12, 10); fctx.fillRect(54, 40, 12, 12); fctx.fillRect(42, 52, 12, 10);
+        fctx.fillRect(202, 30, 12, 10); fctx.fillRect(190, 40, 12, 12); fctx.fillRect(202, 52, 12, 10);
+      } else if (expr === 'excited') {
+        fctx.fillStyle = '#fff2a6';
+        fctx.fillRect(lx - 6, cy - 18, 12, 36); fctx.fillRect(lx - 18, cy - 6, 36, 12);
+        fctx.fillRect(rx - 6, cy - 18, 12, 36); fctx.fillRect(rx - 18, cy - 6, 36, 12);
+      } else if (expr === 'overload') {
+        fctx.fillStyle = '#141112';
+        fctx.fillRect(44, 26, 28, 44); fctx.fillRect(184, 26, 28, 44);
+        fctx.fillStyle = '#d97757';
+        fctx.fillRect(52, 34, 12, 28); fctx.fillRect(192, 34, 12, 28);
+        fctx.fillStyle = '#6ecbff';
+        fctx.fillRect(228, 14, 14, 22);
+      } else {
+        // Pure authentic Claude Code dark rectangular pixel eyes (subtle cursor tracking!)
+        fctx.fillStyle = '#141112';
+        fctx.fillRect(lx - 12, cy - 22, 24, 44);
+        fctx.fillRect(rx - 12, cy - 22, 24, 44);
+      }
+      faceTex.needsUpdate = true;
+    }
+
+    const facePlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.6 * PX, 2.2 * PX),
+      new THREE.MeshBasicMaterial({ map: faceTex, transparent: true })
+    );
+    facePlane.position.set(0, 1.03, PZ * 0.5 + 0.006);
+    clawdBodyPivot.add(facePlane);
+    drawFace('idle', 0, 0, false);
+
+    // Claude Thinking Starburst Halo (spins above head when thinking / hunting Bugs!)
+    const starburstGroup = new THREE.Group();
+    starburstGroup.position.set(0, 1.88, 0);
+    const rayMat = new THREE.MeshBasicMaterial({ color: '#ffd37d' });
+    for (let i = 0; i < 8; i++) {
+      const ray = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.08), rayMat);
+      ray.rotation.z = (i / 8) * Math.PI;
+      starburstGroup.add(ray);
+    }
+    starburstGroup.visible = false;
+    clawdBodyPivot.add(starburstGroup);
+
+    // =========================================================================
+    // 5. SUPER-CUTE PIXEL-VOXEL CRAFTED ACCESSORIES (ZERO CLIPPING!)
+    // Clawd head top is at y = 0.94 + 2.3 * 0.21 = 1.423, front face z = 0.39
+    // =========================================================================
+    const accGroups = {};
+    const TOP_Y = 1.43;
+    const FRONT_Z = 0.415;
+
+    // 1. 🌱 头顶发芽小嫩叶 (Sprout — bobs & sways as Clawd walks!)
+    const sproutG = new THREE.Group();
+    sproutG.position.set(0, TOP_Y, 0);
+    const stemMat = new THREE.MeshStandardMaterial({ color: '#46c96e', roughness: 0.55 });
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#6ee887', roughness: 0.48 });
+    const stem = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.34, 0.09), stemMat);
+    stem.position.y = 0.17;
+    sproutG.add(stem);
+    const leafL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.10, 0.18), leafMat);
+    leafL.position.set(-0.18, 0.36, 0);
+    leafL.rotation.z = 0.38;
+    sproutG.add(leafL);
+    const leafR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.16), leafMat);
+    leafR.position.set(0.16, 0.32, 0);
+    leafR.rotation.z = -0.32;
+    sproutG.add(leafR);
+    clawdBodyPivot.add(sproutG);
+    accGroups.sprout = sproutG;
+
+    // 2. 🐱 软萌猫耳发箍 (Kawaii Pixel Cat Ears with pink inner ears!)
+    const catG = new THREE.Group();
+    catG.position.set(0, TOP_Y, 0);
+    const earOuterMat = new THREE.MeshStandardMaterial({ color: '#2b262d', roughness: 0.6 });
+    const earInnerMat = new THREE.MeshStandardMaterial({ color: '#ff9eb5', roughness: 0.5 });
+    const bandBar = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.07, 0.18), earOuterMat);
+    bandBar.position.y = 0.035;
+    catG.add(bandBar);
+    [-0.58, 0.58].forEach((ex) => {
+      const eBase = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.18), earOuterMat);
+      eBase.position.set(ex, 0.16, 0);
+      catG.add(eBase);
+      const eMid = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.18, 0.18), earOuterMat);
+      eMid.position.set(ex, 0.34, 0);
+      catG.add(eMid);
+      const eTip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.18), earOuterMat);
+      eTip.position.set(ex, 0.48, 0);
+      catG.add(eTip);
+      const pink = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.20), earInnerMat);
+      pink.position.set(ex, 0.20, 0.01);
+      catG.add(pink);
+    });
+    clawdBodyPivot.add(catG);
+    accGroups.catEars = catG;
+
+    // 3. 🕶️ 8-Bit 像素「Deal With It」墨镜 (Stepped pixel frames + white diagonal glints!)
+    const shadesG = new THREE.Group();
+    const shBlack = new THREE.MeshStandardMaterial({ color: '#111218', roughness: 0.25, metalness: 0.35 });
+    const shGlint = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    // Top rim bar
+    const topRim = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.09, 0.08), shBlack);
+    topRim.position.set(0, 1.15, FRONT_Z);
+    shadesG.add(topRim);
+    // Left & right stepped pixel lenses aligned to Clawd's wide eyes (±0.58)
+    [-0.56, 0.56].forEach((sx) => {
+      const lTop = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.18, 0.09), shBlack);
+      lTop.position.set(sx, 1.04, FRONT_Z);
+      shadesG.add(lTop);
+      const lBot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.11, 0.09), shBlack);
+      lBot.position.set(sx, 0.90, FRONT_Z);
+      shadesG.add(lBot);
+      // Iconic white 8-bit pixel diagonal glints!
+      const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.10), shGlint);
+      g1.position.set(sx - 0.16, 1.07, FRONT_Z + 0.008);
+      shadesG.add(g1);
+      const g2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.10), shGlint);
+      g2.position.set(sx - 0.08, 0.99, FRONT_Z + 0.008);
+      shadesG.add(g2);
+    });
+    // Side temple arms hugging head sides
+    [-0.95, 0.95].forEach((tx) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.08, 0.62), shBlack);
+      arm.position.set(tx, 1.13, 0.12);
+      shadesG.add(arm);
+    });
+    clawdBodyPivot.add(shadesG);
+    accGroups.shades = shadesG;
+
+    // 4. 👓 精致双框程序员黑框眼镜 (Thin hollow voxel rims + sky-blue glass + glint!)
+    const glassesG = new THREE.Group();
+    const gFrameMat = new THREE.MeshStandardMaterial({ color: '#1d1f2b', roughness: 0.3 });
+    const gLensMat = new THREE.MeshBasicMaterial({ color: '#b5f0ff', transparent: true, opacity: 0.28 });
+    [-0.58, 0.58].forEach((gx) => {
+      const topB = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.07), gFrameMat);
+      topB.position.set(gx, 1.22, FRONT_Z); glassesG.add(topB);
+      const botB = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.07), gFrameMat);
+      botB.position.set(gx, 0.84, FRONT_Z); glassesG.add(botB);
+      const leftB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.07), gFrameMat);
+      leftB.position.set(gx - 0.25, 1.03, FRONT_Z); glassesG.add(leftB);
+      const rightB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.07), gFrameMat);
+      rightB.position.set(gx + 0.25, 1.03, FRONT_Z); glassesG.add(rightB);
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.32), gLensMat);
+      lens.position.set(gx, 1.03, FRONT_Z + 0.01); glassesG.add(lens);
+      const glint = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.08), shGlint);
+      glint.position.set(gx - 0.12, 1.11, FRONT_Z + 0.015); glassesG.add(glint);
+    });
+    const gBridge = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.06, 0.07), gFrameMat);
+    gBridge.position.set(0, 1.08, FRONT_Z); glassesG.add(gBridge);
+    clawdBodyPivot.add(glassesG);
+    accGroups.glasses = glassesG;
+
+    // 5. 🎧 赛博发光耳机 (Clean overhead arch + glowing mint earcups + tiny mic!)
+    const hpG = new THREE.Group();
+    const hpBody = new THREE.MeshStandardMaterial({ color: '#262b3d', metalness: 0.45, roughness: 0.35 });
+    const hpGlow = new THREE.MeshBasicMaterial({ color: '#78f5dc' });
+    const topArch = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.12, 0.22), hpBody);
+    topArch.position.set(0, TOP_Y + 0.12, 0); hpG.add(topArch);
+    [-1.02, 1.02].forEach((hx) => {
+      const sideBar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.56, 0.20), hpBody);
+      sideBar.position.set(hx, 1.26, 0); hpG.add(sideBar);
+      const cup = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.46, 0.44), hpBody);
+      cup.position.set(hx * 1.04, 1.04, 0); hpG.add(cup);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.26, 0.26), hpGlow);
+      led.position.set(hx * 1.05, 1.04, 0); hpG.add(led);
+    });
+    const mic = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.06), hpBody);
+    mic.position.set(-0.82, 0.82, 0.36); mic.rotation.y = 0.4; hpG.add(mic);
+    clawdBodyPivot.add(hpG);
+    accGroups.headphones = hpG;
+
+    // 6. 👑 宝石像素小皇冠 (Chunky voxel gold crown with ruby & sapphire gems!)
+    const crownG = new THREE.Group();
+    crownG.position.set(0, TOP_Y, 0);
+    const goldMat = new THREE.MeshStandardMaterial({ color: '#ffd452', metalness: 0.72, roughness: 0.24, emissive: '#593b00' });
+    const rubyMat = new THREE.MeshBasicMaterial({ color: '#ff4769' });
+    const saphMat = new THREE.MeshBasicMaterial({ color: '#5ecbff' });
+    const cBand = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.20, 0.64), goldMat);
+    cBand.position.y = 0.10; crownG.add(cBand);
+    [-0.36, 0, 0.36].forEach((cx, idx) => {
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.18, idx === 1 ? 0.28 : 0.20, 0.18), goldMat);
+      prong.position.set(cx, idx === 1 ? 0.32 : 0.28, 0.22);
+      crownG.add(prong);
+    });
+    const gCenter = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.68), rubyMat);
+    gCenter.position.set(0, 0.11, 0); crownG.add(gCenter);
+    [-0.28, 0.28].forEach((gx) => {
+      const gm = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.68), saphMat);
+      gm.position.set(gx, 0.11, 0); crownG.add(gm);
+    });
+    clawdBodyPivot.add(crownG);
+    accGroups.crown = crownG;
+
+    // 7. 🎩 绒球像素睡帽 (Sits cleanly ON TOP of head — ZERO forehead clipping!)
+    const capG = new THREE.Group();
+    capG.position.set(0, TOP_Y, 0);
+    const capBlue = new THREE.MeshStandardMaterial({ color: '#5377d1', roughness: 0.75 });
+    const capBrim = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.14, 0.76), whiteMat);
+    capBrim.position.set(0, 0.07, 0); capG.add(capBrim);
+    const tier1 = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.22, 0.62), capBlue);
+    tier1.position.set(-0.04, 0.24, 0); capG.add(tier1);
+    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.46), capBlue);
+    tier2.position.set(-0.16, 0.44, 0); capG.add(tier2);
+    const tier3 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.30), capBlue);
+    tier3.position.set(-0.34, 0.56, 0); capG.add(tier3);
+    const pom = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), whiteMat);
+    pom.position.set(-0.56, 0.52, 0); capG.add(pom);
+    clawdBodyPivot.add(capG);
+    accGroups.nightcap = capG;
+
+    // Mini Laptop (appears in front of Clawd during Pomodoro Focus!)
+    const laptopG = new THREE.Group();
+    const lapBase = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.06, 0.54), new THREE.MeshStandardMaterial({ color: '#c8cdd8', metalness: 0.6, roughness: 0.3 }));
+    lapBase.position.set(0, 0.03, 1.05);
+    laptopG.add(lapBase);
+    const lapScreen = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.52, 0.05), new THREE.MeshStandardMaterial({ color: '#1b2236', emissive: '#38629c', emissiveIntensity: 0.9 }));
+    lapScreen.position.set(0, 0.28, 1.28);
+    lapScreen.rotation.x = -0.22;
+    laptopG.add(lapScreen);
+    laptopG.visible = false;
+    clawdRoot.add(laptopG);
+
+    // -------------------------------------------------------------------------
+    // SEASONAL / COLLECTIBLE SKINS (Official Winter Blue, Matrix Green, Golden!)
+    // -------------------------------------------------------------------------
+    const SKINS = {
+      classic: { name: '🍊 经典暖橘', desc: '官方 Claude Code 原版陶土橘', main: '#d97757', shade: '#c46345', metal: 0.0, rough: 0.78 },
+      winter:  { name: '❄️ 官方冬日冰雪蓝', desc: '还原官方冬季限定彩蛋 + 飘像素雪花', main: '#5aa9e6', shade: '#4189c4', metal: 0.08, rough: 0.62 },
+      matrix:  { name: '💚 赛博代码绿', desc: '黑客帝国限定皮肤 + 飘绿色代码雨', main: '#34d378', shade: '#1fa358', metal: 0.15, rough: 0.48 },
+      golden:  { name: '✨ 黄金传说皮肤', desc: '闪耀土豪金涂装 + 星光粒子', main: '#f6c84c', shade: '#d49e26', metal: 0.72, rough: 0.28 }
+    };
+
+    function applySkin(key) {
+      const sk = SKINS[key] || SKINS.classic;
+      store.skin = key in SKINS ? key : 'classic';
+      terracottaMat.color.set(sk.main);
+      terracottaMat.metalness = sk.metal;
+      terracottaMat.roughness = sk.rough;
+      terracottaShadeMat.color.set(sk.shade);
+      terracottaShadeMat.metalness = sk.metal;
+      saveStore();
+    }
+    applySkin(store.skin);
+
+    // -------------------------------------------------------------------------
+    // 3D PIXEL DESK FURNITURE (Coffee Machine, Cactus Pot, Cozy Bed)
+    // -------------------------------------------------------------------------
+    const furnitureGroups = {};
+
+    // A. ☕ Pixel Espresso Machine (x = -2.4, z = -1.5)
+    const coffeeG = new THREE.Group();
+    coffeeG.position.set(-2.35, 0, -1.45);
+    const cfMetal = new THREE.MeshStandardMaterial({ color: '#393e52', metalness: 0.55, roughness: 0.35 });
+    const cfAccent = new THREE.MeshStandardMaterial({ color: '#d9534f', roughness: 0.4 });
+    const cfCup = new THREE.MeshStandardMaterial({ color: '#f7f2e8', roughness: 0.4 });
+    const cfBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 0.75), cfMetal);
+    cfBase.position.y = 0.08; cfBase.castShadow = true; coffeeG.add(cfBase);
+    const cfBack = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.05, 0.32), cfAccent);
+    cfBack.position.set(0, 0.60, -0.20); cfBack.castShadow = true; coffeeG.add(cfBack);
+    const cfTop = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.24, 0.72), cfMetal);
+    cfTop.position.set(0, 1.02, 0); cfTop.castShadow = true; coffeeG.add(cfTop);
+    const mug = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.28, 0.26), cfCup);
+    mug.position.set(0, 0.30, 0.14); coffeeG.add(mug);
+    const ledCoffee = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.10, 0.06), new THREE.MeshBasicMaterial({ color: '#5ee6a0' }));
+    ledCoffee.position.set(0.28, 1.02, 0.36); coffeeG.add(ledCoffee);
+    scene.add(coffeeG);
+    furnitureGroups.coffee = coffeeG;
+
+    // B. 🌵 Pixel Cactus Pot (x = 2.45, z = -1.35)
+    const cactusG = new THREE.Group();
+    cactusG.position.set(2.45, 0, -1.35);
+    const potMat = new THREE.MeshStandardMaterial({ color: '#b55d3c', roughness: 0.75 });
+    const cacMat = new THREE.MeshStandardMaterial({ color: '#3cb863', roughness: 0.6 });
+    const pot = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.48, 0.66), potMat);
+    pot.position.y = 0.24; pot.castShadow = true; cactusG.add(pot);
+    const potRim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.76), potMat);
+    potRim.position.y = 0.48; cactusG.add(potRim);
+    const cacMain = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.92, 0.34), cacMat);
+    cacMain.position.y = 0.92; cacMain.castShadow = true; cactusG.add(cacMain);
+    const cacArmL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.42, 0.24), cacMat);
+    cacArmL.position.set(-0.26, 0.95, 0); cactusG.add(cacArmL);
+    const cacArmR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.24), cacMat);
+    cacArmR.position.set(0.26, 0.82, 0); cactusG.add(cacArmR);
+    const flower = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.18), new THREE.MeshBasicMaterial({ color: '#ff82a9' }));
+    flower.position.y = 1.44; cactusG.add(flower);
+    scene.add(cactusG);
+    furnitureGroups.cactus = cactusG;
+
+    // C. 🛏️ Cozy Pixel Bed Mat (x = -2.0, z = 1.45)
+    const bedG = new THREE.Group();
+    bedG.position.set(-2.0, 0, 1.45);
+    const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.16, 1.35), new THREE.MeshStandardMaterial({ color: '#6b4730', roughness: 0.7 }));
+    bedFrame.position.y = 0.08; bedFrame.receiveShadow = true; bedG.add(bedFrame);
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.12, 1.18), new THREE.MeshStandardMaterial({ color: '#e8effa', roughness: 0.8 }));
+    mattress.position.y = 0.20; bedG.add(mattress);
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.14, 1.18), new THREE.MeshStandardMaterial({ color: '#5882d6', roughness: 0.75 }));
+    blanket.position.set(0.28, 0.23, 0); bedG.add(blanket);
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.84), whiteMat);
+    pillow.position.set(-0.58, 0.30, 0); bedG.add(pillow);
+    scene.add(bedG);
+    furnitureGroups.bed = bedG;
+
+    function syncFurniture() {
+      furnitureGroups.coffee.visible = Boolean(store.furniture.coffee);
+      furnitureGroups.cactus.visible = Boolean(store.furniture.cactus);
+      furnitureGroups.bed.visible = Boolean(store.furniture.bed);
+    }
+    syncFurniture();
+
+    function syncAccessories() {
+      let active = store.accessory;
+      if (runtime.pomoActive) active = 'headphones';
+      else if (runtime.sleepMode) active = 'nightcap';
+      Object.keys(accGroups).forEach((k) => {
+        accGroups[k].visible = (k === active);
+      });
+      laptopG.visible = runtime.pomoActive || runtime.typingCombo > 0;
+    }
+    syncAccessories();
+
+    // =========================================================================
+    // 6. WORLD ITEMS: GOLDEN TOKENS, SCURRYING RED BUGS, LASER DOT & PARTICLES
+    // =========================================================================
+    const worldTokens = [];
+    const worldBugs = [];
+    const burstParticles = [];
+
+    const tokenGeo = new THREE.OctahedronGeometry(0.26, 0);
+    const tokenMat = new THREE.MeshStandardMaterial({ color: '#ffd966', emissive: '#ff9d2e', emissiveIntensity: 0.8, metalness: 0.6, roughness: 0.2 });
+
+    function spawnToken(x, z) {
+      const m = new THREE.Mesh(tokenGeo, tokenMat);
+      m.position.set(x, 3.6, z);
+      m.castShadow = true;
+      scene.add(m);
+      worldTokens.push({ mesh: m, vy: 0 });
+      sfx.chirp();
+      pet.anticipateTimer = 0.24; pet.vy = 2.6; pet.scaleY = 1.24; setTempExpr('excited', 0.9); say('哇！有金色 Token 掉下来了！✨');
+    }
+
+    const bugBodyMat = new THREE.MeshStandardMaterial({ color: '#ff3b4e', emissive: '#880e1c', emissiveIntensity: 0.6, roughness: 0.35 });
+    function spawnBug(x, z, reason) {
+      const g = new THREE.Group();
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.56), bugBodyMat);
+      b.position.y = 0.2;
+      g.add(b);
+      [-0.16, 0.16].forEach((ax) => {
+        const ant = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.06), darkMat);
+        ant.position.set(ax, 0.42, 0.22);
+        ant.rotation.x = 0.35;
+        g.add(ant);
+      });
+      g.position.set(x, 0, z);
+      scene.add(g);
+      worldBugs.push({ group: g, vx: (Math.random() - 0.5) * 2.4, vz: (Math.random() - 0.5) * 2.4, phase: Math.random() * 6 });
+      pet.anticipateTimer = 0.28; pet.vy = 3.2; pet.scaleY = 1.28; setTempExpr('excited', 1.2); sfx.chirp(); say(reason || '警报！发现野生 Bug！🪲');
+    }
+
+    // Laser Dot Mesh
+    const laserDot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.18, 24),
+      new THREE.MeshBasicMaterial({ color: '#ff2b4a', transparent: true, opacity: 0.92, side: THREE.DoubleSide })
+    );
+    laserDot.rotation.x = -Math.PI / 2;
+    laserDot.position.y = 0.03;
+    laserDot.visible = false;
+    scene.add(laserDot);
+
+    // 3D Particle Bursts (Hearts / Sparks / Green Fixed Fireworks)
+    const partGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
+    function spawnBurst(pos, hexColor, count = 16) {
+      const mat = new THREE.MeshBasicMaterial({ color: hexColor });
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(partGeo, mat);
+        m.position.copy(pos);
+        scene.add(m);
+        const a = Math.random() * Math.PI * 2;
+        const spd = 1.6 + Math.random() * 3.4;
+        burstParticles.push({
+          mesh: m,
+          vx: Math.cos(a) * spd,
+          vy: 2.2 + Math.random() * 3.6,
+          vz: Math.sin(a) * spd,
+          life: 0.7 + Math.random() * 0.45
+        });
+      }
+    }
+
+    // =========================================================================
+    // 7. SPEECH BUBBLE & STATS HUD
+    // =========================================================================
+    const speechEl = document.getElementById('speech-bubble');
+    let speechTimer = null;
+    function say(text, duration = 2600) {
+      speechEl.textContent = text;
+      speechEl.classList.add('show');
+      if (speechTimer) clearTimeout(speechTimer);
+      speechTimer = setTimeout(() => speechEl.classList.remove('show'), duration);
+    }
+
+    function addBond(xp) {
+      const oldLv = Math.floor(store.bondXP / 50) + 1;
+      store.bondXP += xp;
+      store.coins = (store.coins || 0) + Math.max(2, Math.round(xp * 0.8));
+      const newLv = Math.floor(store.bondXP / 50) + 1;
+      saveStore();
+      updateHUD();
+      if (newLv > oldLv) {
+        triggerBackflip();
+        say(`亲密度升到 Lv.${newLv}！解锁新装扮 🎉`, 3400);
+      }
+    }
+
+    function updateHUD() {
+      const lv = Math.floor(store.bondXP / 50) + 1;
+      document.getElementById('bond-badge').textContent = `亲密 Lv.${lv}`;
+      document.getElementById('bar-tokens').style.width = `${Math.round(store.tokens)}%`;
+      document.getElementById('bar-mood').style.width = `${Math.round(store.mood)}%`;
+      document.getElementById('bar-energy').style.width = `${Math.round(store.energy)}%`;
+      const m = String(Math.floor(runtime.pomoRemain / 60)).padStart(2, '0');
+      const s = String(Math.floor(runtime.pomoRemain % 60)).padStart(2, '0');
+      document.getElementById('pomo-label').textContent = runtime.pomoActive ? `专注 ${m}:${s}` : '专注 25:00';
+      document.getElementById('bar-pomo').style.width = runtime.pomoActive ? `${((1500 - runtime.pomoRemain) / 1500) * 100}%` : '0%';
+    }
+    updateHUD();
+
+    // =========================================================================
+    // 8. PET AI, JELLY PHYSICS & POINTER INTERACTION (DRAG, PET, TOSS, LASER)
+    // =========================================================================
+    // Witty human-like dialogue pools (never repeats the same line twice in a row)
+    const LINES = {
+      pet: ['嘿嘿，再多摸两下嘛 ♥', '舒服到快融化了…', '你手暖暖的！', '好耶！摸头充电 +10%', '呜哇，痒痒的哈哈'],
+      toss: ['喂！我可是正经 AI 吉祥物 > <', '哇啊——晕车了！', '轻点放我下来嘛！', '再抛我我就把你代码全注释掉！'],
+      eat: ['真香！Token 管饱 ✨', '嗝～算力瞬间拉满！', '好吃！再来一颗金色小晶体', '上下文窗口又变大啦！'],
+      bug: ['✓ Fixed! 这只 Bug 交给我稳妥！', '一巴掌拍成绿色通过！', '又干掉一个线上隐患 🪲💥', '测试全绿！夸夸我！'],
+      peek: ['你在看什么呢？让我也瞅瞅 👀', '写代码辛苦啦，喝口水吧', '今天也要开心呀 ✨', '嘘…我在偷偷观察你'],
+      think: ['唔…这个架构是不是能更优雅…', '思考人生中… ✦', '突然想到一个绝妙点子！', '等等，我算算复杂度…'],
+      nap: ['唔！我没睡！我只是在闭目编译…', '好困呀…zZ', '差点睡着了，吓一跳！'],
+      dance: ['🎵 哒哒哒～开心扭一扭！', '今天心情超好，跳支像素舞！', '左脚右脚，像素迪斯科！']
+    };
+    const lastLineIdx = {};
+    function pickLine(cat) {
+      const arr = LINES[cat] || ['✨'];
+      let idx = Math.floor(Math.random() * arr.length);
+      if (arr.length > 1 && idx === lastLineIdx[cat]) idx = (idx + 1) % arr.length;
+      lastLineIdx[cat] = idx;
+      return arr[idx];
+    }
+
+    const pet = {
+      x: 0, y: 0, z: 0,
+      vx: 0, vy: 0, vz: 0,
+      rotY: 0,
+      tiltZ: 0,
+      leanX: 0,
+      targetX: 0, targetZ: 0,
+      wanderTimer: 2.0,
+      scaleY: 1, scaleXZ: 1,
+      scaleVelY: 0,
+      isDragged: false,
+      backflip: 0,
+      expr: 'idle',
+      exprTimer: 0,
+      blinkTimer: 2.2,
+      isBlinking: false,
+      walkPhase: 0,
+      idleTime: 0,
+      // Living Soul Autonomous Behavior State Machine
+      habit: 'none',       // none | tilt | dance | stretch | think | microNap | spin | peek
+      habitTimer: 3.5,
+      habitDur: 0,
+      anticipateTimer: 0,  // Disney-style startled anticipation beat before sprinting!
+      dustTimer: 0,
+      gazeX: 0,
+      gazeY: 0,
+      lastRubX: 0,
+      rubAccum: 0
+    };
+
+    function setTempExpr(expr, sec) {
+      pet.expr = expr;
+      pet.exprTimer = sec;
+    }
+
+    function triggerBackflip() {
+      pet.backflip = 1.0;
+      pet.vy = 5.6;
+      setTempExpr('excited', 2.2);
+      spawnBurst(new THREE.Vector3(pet.x, pet.y + 1.2, pet.z), '#ffd966', 22);
+      sfx.celebrate();
+    }
+
+    // Raycasting & Electron Click-Through Bridge
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2(0, 0);
+    const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const hitPt = new THREE.Vector3();
+
+    let pointerDown = false;
+    let downTime = 0;
+    let lastClickTime = 0;
+    let lastElectronIgnore = null;
+
+    function isPointerOverPet() {
+      raycaster.setFromCamera(pointerNdc, camera);
+      return raycaster.intersectObjects(clawdBodyPivot.children, true).length > 0;
+    }
+
+    function syncElectronClickThrough(overInteractive) {
+      if (!desktopAPI) return;
+      const shouldIgnore = !overInteractive && !pet.isDragged && !runtime.uiOpen && !runtime.laserMode;
+      if (shouldIgnore !== lastElectronIgnore) {
+        lastElectronIgnore = shouldIgnore;
+        desktopAPI.setIgnoreMouseEvents(shouldIgnore);
+      }
+    }
+
+    const dom = renderer.domElement;
+
+    dom.addEventListener('pointermove', (e) => {
+      pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      pet.idleTime = 0;
+
+      const overPet = isPointerOverPet();
+      syncElectronClickThrough(overPet);
+
+      if (runtime.laserMode) {
+        raycaster.setFromCamera(pointerNdc, camera);
+        if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+          const r = Math.hypot(hitPt.x, hitPt.z);
+          if (r < 4.5) {
+            laserDot.visible = true;
+            laserDot.position.x = hitPt.x;
+            laserDot.position.z = hitPt.z;
+          }
+        }
+      }
+
+      if (pet.isDragged) {
+        raycaster.setFromCamera(pointerNdc, camera);
+        if (raycaster.ray.intersectPlane(dragPlane, hitPt)) {
+          const nx = Math.max(-4.2, Math.min(4.2, hitPt.x));
+          const ny = Math.max(0.2, Math.min(3.8, hitPt.y - 0.7));
+          pet.vx = (nx - pet.x) * 14;
+          pet.vy = (ny - pet.y) * 14;
+          pet.x = nx;
+          pet.y = ny;
+        }
+      } else if (overPet && !pointerDown) {
+        dom.style.cursor = 'pointer';
+        const dxRub = Math.abs(e.clientX - pet.lastRubX);
+        pet.lastRubX = e.clientX;
+        if (dxRub > 2 && dxRub < 60) {
+          pet.rubAccum += dxRub;
+          if (pet.rubAccum > 140) {
+            pet.rubAccum = 0;
+            pet.scaleY = 0.80;
+            setTempExpr('happy', 1.4);
+            spawnBurst(new THREE.Vector3(pet.x, pet.y + 1.45, pet.z), '#ff8da1', 6);
+            sfx.chirp();
+            say(pickLine('pet'), 2000);
+          }
+        }
+      } else {
+        dom.style.cursor = runtime.laserMode ? 'crosshair' : 'default';
+      }
+    });
+
+    dom.addEventListener('pointerdown', (e) => {
+      if (e.button === 2) return;
+      closeRadialMenu();
+      pointerNdc.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointerNdc.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      pointerDown = true;
+      downTime = performance.now();
+
+      if (isPointerOverPet()) {
+        pet.isDragged = true;
+        setTempExpr('grumpy', 1.2);
+        pet.scaleY = 1.24;
+        pet.scaleXZ = 0.84;
+        sfx.chirp();
+      } else if (!runtime.laserMode && !desktopAPI) {
+        // Click empty platform in browser -> drop a Token right there!
+        raycaster.setFromCamera(pointerNdc, camera);
+        if (raycaster.ray.intersectPlane(groundPlane, hitPt) && Math.hypot(hitPt.x, hitPt.z) < 4.2) {
+          spawnToken(hitPt.x, hitPt.z);
+        }
+      }
+    });
+
+    dom.addEventListener('pointerup', () => {
+      if (pet.isDragged) {
+        const heldMs = performance.now() - downTime;
+        pet.isDragged = false;
+        if (heldMs < 240 && pet.y < 0.6) {
+          // Quick tap / pet on Clawd!
+          const now = performance.now();
+          if (now - lastClickTime < 340) {
+            // Double-click opens Clipboard & Todo Vault!
+            openUtilityPanel('todo');
+          } else {
+            store.mood = Math.min(100, store.mood + 6);
+            addBond(5);
+            pet.scaleY = 0.74;
+            pet.scaleXZ = 1.22;
+            setTempExpr('happy', 1.8);
+            spawnBurst(new THREE.Vector3(pet.x, pet.y + 1.4, pet.z), '#ff7c98', 10);
+            sfx.chirp();
+            say(pickLine('pet'));
+          }
+          lastClickTime = now;
+        } else {
+          // Tossed in mid-air!
+          setTempExpr('grumpy', 2.0);
+          sfx.grumpy();
+          say(pickLine('toss'));
+        }
+      }
+      pointerDown = false;
+    });
+
+    // Right-click Radial Context Menu
+    const radialMenu = document.getElementById('radial-menu');
+    function openRadialMenu(x, y) {
+      renderRadialLaunchers();
+      const mx = Math.min(window.innerWidth - 260, Math.max(10, x));
+      const my = Math.min(window.innerHeight - 280, Math.max(10, y));
+      radialMenu.style.left = `${mx}px`;
+      radialMenu.style.top = `${my}px`;
+      radialMenu.classList.add('open');
+      runtime.uiOpen = true;
+      syncElectronClickThrough(true);
+    }
+    function closeRadialMenu() {
+      radialMenu.classList.remove('open');
+      if (!utilityPanel.classList.contains('open')) {
+        runtime.uiOpen = false;
+      }
+    }
+
+    dom.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      openRadialMenu(e.clientX, e.clientY);
+    });
+
+    // =========================================================================
+    // 9. UTILITY PANEL (TODO + CLIPBOARD VAULT + WARDROBE + QUICK LAUNCHERS)
+    // =========================================================================
+    const utilityPanel = document.getElementById('utility-panel');
+    const upBody = document.getElementById('up-body');
+
+    function openUtilityPanel(tab) {
+      closeRadialMenu();
+      runtime.activeTab = tab || runtime.activeTab;
+      utilityPanel.classList.add('open');
+      runtime.uiOpen = true;
+      syncElectronClickThrough(true);
+      document.querySelectorAll('.up-tab').forEach((t) => {
+        t.classList.toggle('active', t.dataset.tab === runtime.activeTab);
+      });
+      renderUtilityBody();
+    }
+
+    function closeUtilityPanel() {
+      utilityPanel.classList.remove('open');
+      runtime.uiOpen = false;
+      syncElectronClickThrough(false);
+    }
+
+    document.getElementById('up-close').addEventListener('click', closeUtilityPanel);
+    document.querySelectorAll('.up-tab').forEach((t) => {
+      t.addEventListener('click', () => openUtilityPanel(t.dataset.tab));
+    });
+
+    function copyTextSafe(text) {
+      if (desktopAPI) {
+        desktopAPI.writeClipboard(text);
+        say('已复制到系统剪贴板 📋');
+        return;
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      say('已复制片段 📋');
+    }
+
+    function launchSlot(item) {
+      closeRadialMenu();
+      if (desktopAPI) {
+        desktopAPI.openTarget(item.target);
+        say(`正在启动 ${item.name} 🚀`);
+      } else if (/^https?:\/\//i.test(item.target)) {
+        window.open(item.target, '_blank', 'noopener');
+        say(`已打开 ${item.name} 🚀`);
+      } else {
+        say(`桌面端将直接打开：${item.target} 🚀`, 3000);
+      }
+      sfx.chirp();
+    }
+
+    function renderRadialLaunchers() {
+      const grid = document.getElementById('rm-launch-grid');
+      grid.innerHTML = '';
+      store.launchers.slice(0, 4).forEach((item) => {
+        const b = document.createElement('button');
+        b.className = 'rm-btn';
+        b.type = 'button';
+        b.textContent = `${item.icon || '🚀'} ${item.name}`;
+        b.addEventListener('click', () => launchSlot(item));
+        grid.appendChild(b);
+      });
+    }
+
+    function renderUtilityBody() {
+      upBody.innerHTML = '';
+      if (runtime.activeTab === 'todo') {
+        const row = document.createElement('div');
+        row.className = 'input-row';
+        row.innerHTML = `<input id="todo-inp" class="text-input" placeholder="记一条闪念待办，完成看小橘怪后空翻..." /><button id="todo-add" class="btn active" type="button">添加</button>`;
+        upBody.appendChild(row);
+        const inp = row.querySelector('#todo-inp');
+        const addFn = () => {
+          const val = inp.value.trim();
+          if (!val) return;
+          store.todos.unshift({ id: Date.now(), text: val, done: false });
+          saveStore();
+          renderUtilityBody();
+        };
+        row.querySelector('#todo-add').addEventListener('click', addFn);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') addFn(); });
+
+        store.todos.forEach((td) => {
+          const el = document.createElement('div');
+          el.className = 'list-item' + (td.done ? ' done' : '');
+          el.innerHTML = `<input type="checkbox" ${td.done ? 'checked' : ''} /><span class="txt"></span><button class="mini-act" type="button">删</button>`;
+          el.querySelector('.txt').textContent = td.text;
+          el.querySelector('input').addEventListener('change', (e) => {
+            td.done = e.target.checked;
+            saveStore();
+            renderUtilityBody();
+            if (td.done) {
+              store.mood = Math.min(100, store.mood + 12);
+              addBond(15);
+              triggerBackflip();
+              say('太棒啦！任务完成！后空翻庆祝 🎉');
+            }
+          });
+          el.querySelector('.mini-act').addEventListener('click', () => {
+            store.todos = store.todos.filter((x) => x.id !== td.id);
+            saveStore();
+            renderUtilityBody();
+          });
+          upBody.appendChild(el);
+        });
+      } else if (runtime.activeTab === 'clip') {
+        const row = document.createElement('div');
+        row.className = 'input-row';
+        row.innerHTML = `<input id="clip-inp" class="text-input" placeholder="存入常用片段 / 粘贴报错测试..." /><button id="clip-add" class="btn active" type="button">存入</button>`;
+        upBody.appendChild(row);
+        const inp = row.querySelector('#clip-inp');
+        const addClip = () => {
+          const val = inp.value.trim();
+          if (!val) return;
+          pushClipboardItem(val);
+          renderUtilityBody();
+        };
+        row.querySelector('#clip-add').addEventListener('click', addClip);
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') addClip(); });
+
+        const sorted = [...store.clips].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+        sorted.forEach((c) => {
+          const el = document.createElement('div');
+          el.className = 'list-item';
+          el.innerHTML = `<span class="txt"></span><button class="mini-act pin" type="button">${c.pinned ? '📌' : '置顶'}</button><button class="mini-act copy" type="button">复制</button>`;
+          el.querySelector('.txt').textContent = c.text;
+          el.querySelector('.pin').addEventListener('click', () => {
+            c.pinned = !c.pinned;
+            saveStore();
+            renderUtilityBody();
+          });
+          el.querySelector('.copy').addEventListener('click', () => copyTextSafe(c.text));
+          upBody.appendChild(el);
+        });
+      } else if (runtime.activeTab === 'wardrobe') {
+        const skTitle = document.createElement('div');
+        skTitle.className = 'rm-section-title';
+        skTitle.textContent = '✨ 限定彩蛋皮肤 · SKINS';
+        upBody.appendChild(skTitle);
+        Object.keys(SKINS).forEach((skKey) => {
+          const sk = SKINS[skKey];
+          const el = document.createElement('div');
+          el.className = 'list-item';
+          const isCur = store.skin === skKey;
+          el.innerHTML = `<span class="txt"><b>${sk.name}</b><br/><small style="opacity:0.65">${sk.desc}</small></span><button class="mini-act" type="button">${isCur ? '使用中 ✓' : '换肤'}</button>`;
+          el.querySelector('.mini-act').addEventListener('click', () => {
+            applySkin(skKey);
+            renderUtilityBody();
+            spawnBurst(new THREE.Vector3(pet.x, pet.y + 1.2, pet.z), sk.main, 18);
+            sfx.celebrate();
+            say(`切换成 ${sk.name} 啦！✨`);
+          });
+          upBody.appendChild(el);
+        });
+        const accTitle = document.createElement('div');
+        accTitle.className = 'rm-section-title';
+        accTitle.style.marginTop = '8px';
+        accTitle.textContent = '👓 8-Bit 精雕头饰 · ACCESSORIES';
+        upBody.appendChild(accTitle);
+        const items = [
+          { key: 'none', name: '🍊 原味小橘怪', desc: '经典 Claude Code 官方裸装' },
+          { key: 'sprout', name: '🌱 头顶发芽小草', desc: '会随走路晃动的软萌嫩芽' },
+          { key: 'catEars', name: '🐱 像素猫耳发箍', desc: '粉嫩内耳，猛男必选' },
+          { key: 'shades', name: '🕶️ 8-Bit 像素墨镜', desc: '带白色高光的 Deal With It 墨镜' },
+          { key: 'glasses', name: '👓 程序员黑框镜', desc: '双框反光镜片，写码气质拉满' },
+          { key: 'headphones', name: '🎧 赛博发光耳机', desc: '薄荷绿灯效 + 小麦杆' },
+          { key: 'crown', name: '👑 宝石像素皇冠', desc: '镶嵌红蓝宝石的黄金小皇冠' },
+          { key: 'nightcap', name: '🎩 绒球像素睡帽', desc: '白色绒边 + 垂坠小绒球' }
+        ];
+        items.forEach((it) => {
+          const el = document.createElement('div');
+          el.className = 'list-item';
+          const isEq = store.accessory === it.key;
+          el.innerHTML = `<span class="txt"><b>${it.name}</b><br/><small style="opacity:0.65">${it.desc}</small></span><button class="mini-act" type="button">${isEq ? '已佩戴 ✓' : '换上'}</button>`;
+          el.querySelector('.mini-act').addEventListener('click', () => {
+            store.accessory = it.key;
+            saveStore();
+            syncAccessories();
+            renderUtilityBody();
+            sfx.chirp();
+            say(`换上了 ${it.name}！好看吗？`);
+          });
+          upBody.appendChild(el);
+        });
+      } else if (runtime.activeTab === 'room') {
+        const hdr = document.createElement('div');
+        hdr.className = 'list-item';
+        hdr.innerHTML = `<span class="txt"><b>🪙 当前 Token 积分：${store.coins}</b><br/><small style="opacity:0.7">拍 Bug、喂 Token、完成待办都能赚积分买家具</small></span>`;
+        upBody.appendChild(hdr);
+        const furnList = [
+          { key: 'coffee', name: '☕ 像素咖啡机', price: 40, desc: '冒热气！精力低时小橘怪会自动跑去喝续命美式' },
+          { key: 'cactus', name: '🌵 像素仙人掌', price: 30, desc: '自带粉色像素小花，给工位增添生机' },
+          { key: 'bed', name: '🛏️ 像素小床垫', price: 50, desc: '深夜或打盹时小橘怪会主动钻上床垫睡觉' }
+        ];
+        furnList.forEach((f) => {
+          const owned = Boolean(store.furniture[f.key]);
+          const el = document.createElement('div');
+          el.className = 'list-item';
+          el.innerHTML = `<span class="txt"><b>${f.name}</b><br/><small style="opacity:0.65">${f.desc}</small></span><button class="mini-act" type="button">${owned ? '已摆放 ✓' : `兑换 ${f.price}🪙`}</button>`;
+          el.querySelector('.mini-act').addEventListener('click', () => {
+            if (owned) {
+              if (f.key === 'coffee') { pet.targetX = -1.6; pet.targetZ = -1.0; say('跑去喝一口热美式 ☕'); }
+              else if (f.key === 'bed') { pet.targetX = -2.0; pet.targetZ = 1.45; setTempExpr('sleep', 4.0); say('钻上小床垫眯一会儿 zZ'); }
+              closeUtilityPanel();
+              return;
+            }
+            if (store.coins < f.price) {
+              say(`积分还差 ${f.price - store.coins} 🪙，拍只 Bug 就能赚到！`);
+              sfx.grumpy();
+              return;
+            }
+            store.coins -= f.price;
+            store.furniture[f.key] = true;
+            saveStore();
+            syncFurniture();
+            renderUtilityBody();
+            sfx.celebrate();
+            say(`工位添置了 ${f.name}！超温馨 ✨`);
+          });
+          upBody.appendChild(el);
+        });
+      } else if (runtime.activeTab === 'launch') {
+        store.launchers.forEach((lc, idx) => {
+          const el = document.createElement('div');
+          el.className = 'list-item';
+          el.style.flexDirection = 'column';
+          el.style.alignItems = 'stretch';
+          el.innerHTML = `
+            <div class="input-row">
+              <input class="text-input nm" value="${lc.name}" placeholder="名称" style="max-width:110px;" />
+              <input class="text-input tg" value="${lc.target}" placeholder="网址 / 程序命令 / Windows路径" />
+              <button class="mini-act go" type="button">试跑</button>
+            </div>
+          `;
+          el.querySelector('.nm').addEventListener('change', (e) => { lc.name = e.target.value; saveStore(); });
+          el.querySelector('.tg').addEventListener('change', (e) => { lc.target = e.target.value; saveStore(); });
+          el.querySelector('.go').addEventListener('click', () => launchSlot(lc));
+          upBody.appendChild(el);
+        });
+      }
+    }
+
+    function pushClipboardItem(text) {
+      if (!text || (store.clips[0] && store.clips[0].text === text)) return;
+      store.clips.unshift({ id: Date.now(), text: text.slice(0, 260), pinned: false });
+      const pinned = store.clips.filter((c) => c.pinned);
+      const rest = store.clips.filter((c) => !c.pinned).slice(0, 15 - pinned.length);
+      store.clips = [...pinned, ...rest];
+      saveStore();
+
+      // Error keyword detector -> spawns a red Bug for Clawd to smash!
+      if (/(Error|Exception|Traceback|SyntaxError|TypeError|ReferenceError)/i.test(text)) {
+        spawnBug((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 3.0, '侦测到报错！放我出去拍爆这只 Bug！🪲');
+      }
+    }
+
+    // =========================================================================
+    // 10. BUTTONS & ELECTRON IPC LISTENERS
+    // =========================================================================
+    function togglePomodoro() {
+      runtime.pomoActive = !runtime.pomoActive;
+      if (runtime.pomoActive) {
+        runtime.pomoRemain = 25 * 60;
+        say('专注模式开启！戴上耳机陪你一起敲代码 🎧', 3200);
+      } else {
+        say('专注模式已暂停，休息一下吧 ☕');
+      }
+      document.getElementById('btn-pomo').classList.toggle('active', runtime.pomoActive);
+      syncAccessories();
+      updateHUD();
+    }
+
+    function toggleLaser() {
+      runtime.laserMode = !runtime.laserMode;
+      document.getElementById('act-laser').classList.toggle('active', runtime.laserMode);
+      if (!runtime.laserMode) laserDot.visible = false;
+      else say('红点在哪？！我要抓住它！🔴');
+    }
+
+    function toggleStealth() {
+      if (desktopAPI) {
+        desktopAPI.hideWindow();
+      } else {
+        document.body.classList.toggle('stealth-hidden');
+      }
+    }
+
+    document.getElementById('btn-vault').addEventListener('click', () => openUtilityPanel('todo'));
+    document.getElementById('btn-pomo').addEventListener('click', togglePomodoro);
+    document.getElementById('btn-theme').addEventListener('click', (e) => {
+      runtime.dayMode = !runtime.dayMode;
+      document.body.classList.toggle('day-mode', runtime.dayMode);
+      e.currentTarget.textContent = runtime.dayMode ? '☀️ 日光桌' : '🌙 深夜灯';
+    });
+    document.getElementById('btn-sound').addEventListener('click', (e) => {
+      runtime.soundOn = !runtime.soundOn;
+      e.currentTarget.classList.toggle('active', runtime.soundOn);
+      e.currentTarget.textContent = runtime.soundOn ? '🔊 音效' : '🔇 静音';
+    });
+    document.getElementById('btn-stealth').addEventListener('click', toggleStealth);
+    document.getElementById('stealth-restore').addEventListener('click', toggleStealth);
+
+    document.getElementById('act-token').addEventListener('click', () => {
+      spawnToken((Math.random() - 0.5) * 4.8, (Math.random() - 0.5) * 3.4);
+    });
+    document.getElementById('act-bug').addEventListener('click', () => {
+      spawnBug((Math.random() - 0.5) * 5.0, (Math.random() - 0.5) * 3.6);
+    });
+    document.getElementById('act-laser').addEventListener('click', toggleLaser);
+    document.getElementById('act-cpu').addEventListener('click', (e) => {
+      runtime.cpuOverload = !runtime.cpuOverload;
+      e.currentTarget.classList.toggle('active', runtime.cpuOverload);
+      if (runtime.cpuOverload) {
+        say('CPU 飙高啦！Context Overload! 🥵', 3200);
+        sfx.grumpy();
+      } else {
+        say('呼～散热正常了 ❄️');
+      }
+    });
+    document.getElementById('act-wardrobe').addEventListener('click', () => openUtilityPanel('wardrobe'));
+    document.getElementById('act-menu').addEventListener('click', () => {
+      openRadialMenu(window.innerWidth * 0.5 - 120, window.innerHeight * 0.45);
+    });
+
+    document.querySelectorAll('[data-rm]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const act = b.dataset.rm;
+        closeRadialMenu();
+        if (act === 'token') spawnToken((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 3.0);
+        else if (act === 'bug') spawnBug((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 3.0);
+        else if (act === 'laser') toggleLaser();
+        else if (act === 'pomo') togglePomodoro();
+        else if (act === 'vault') openUtilityPanel('todo');
+        else if (act === 'wardrobe') openUtilityPanel('wardrobe');
+        else if (act === 'edit-launch') openUtilityPanel('launch');
+        else if (act === 'room') openUtilityPanel('room');
+        else if (act === 'disco') toggleDisco();
+        else if (act === 'mischief') toggleMischief(true);
+        else if (act === 'type') triggerTypingKey();
+        else if (act === 'hide') toggleStealth();
+      });
+    });
+
+    // Electron OS Hooks (CPU/RAM + Live Clipboard + Global Hotkeys)
+    if (desktopAPI) {
+      desktopAPI.onClipboardChange((txt) => pushClipboardItem(txt));
+      desktopAPI.onSystemStats(({ cpu, mem }) => {
+        const high = cpu > 82 || mem > 88;
+        if (high && !runtime.cpuOverload) {
+          say(`CPU ${Math.round(cpu)}% · Context Overload! 🥵`, 3200);
+        }
+        runtime.cpuOverload = high;
+      });
+      desktopAPI.onOpenVault(() => openUtilityPanel('clip'));
+    }
+
+    // =========================================================================
+    // CREATIVE ENGINES: AUDIO-REACTIVE DISCO, MISCHIEF NOTES & TYPING COMBO
+    // =========================================================================
+    let micAnalyser = null, micData = null, micStream = null, discoBeatTimer = null;
+
+    async function toggleDisco() {
+      runtime.discoMode = !runtime.discoMode;
+      document.getElementById('act-disco').classList.toggle('active', runtime.discoMode);
+      if (!runtime.discoMode) {
+        if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+        micAnalyser = null;
+        if (discoBeatTimer) { clearInterval(discoBeatTimer); discoBeatTimer = null; }
+        runtime.discoBeat = 0;
+        say('蹦迪结束，喘口气 😮‍💨');
+        return;
+      }
+      // Try real microphone FFT spectrum first; fall back seamlessly to built-in chiptune beat!
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const AC = window.AudioContext || window.webkitAudioContext;
+          const actx = new AC();
+          const src = actx.createMediaStreamSource(micStream);
+          micAnalyser = actx.createAnalyser();
+          micAnalyser.fftSize = 64;
+          src.connect(micAnalyser);
+          micData = new Uint8Array(micAnalyser.frequencyBinCount);
+          runtime.discoAudioReal = true;
+          say('🎤 声控蹦迪已开！放首歌或对我说话吧 🎵', 3400);
+          return;
+        }
+      } catch (_) {}
+      // Built-in rhythmic beat fallback so it works 100% on phone/preview!
+      runtime.discoAudioReal = false;
+      let step = 0;
+      say('🎵 像素电音蹦迪模式！跟着鼓点一起摇摆！', 3000);
+      discoBeatTimer = setInterval(() => {
+        if (!runtime.discoMode) return;
+        step++;
+        runtime.discoBeat = step % 2 === 0 ? 1.0 : 0.65;
+        sfx.beatPop(step % 4 === 0);
+        if (step % 4 === 0) {
+          pet.vy = 2.6;
+          spawnBurst(new THREE.Vector3(pet.x, pet.y + 1.4, pet.z), step % 8 === 0 ? '#7df5dc' : '#ff85b3', 6);
+        }
+      }, 360);
+    }
+
+    // Mischief Pixel Sticky Notes
+    const MISCHIEF_NOTES = [
+      '你的代码没有 Bug，那叫“未文档化的隐藏特性” 😈',
+      '提醒：在 git push --force 之前深呼吸三秒！',
+      '工作这么久，该摸我一下补充多巴胺了 🍊',
+      '我刚偷偷把你电脑里的焦虑都吃掉了 ✨',
+      '如果代码能跑，就千万别动它！——古老的像素谚语',
+      '喝口水吧！你已经盯着屏幕好久啦 💧'
+    ];
+    const pixelNoteEl = document.getElementById('pixel-note');
+    const pixelNoteBody = document.getElementById('pixel-note-body');
+
+    function showMischiefNote() {
+      pixelNoteBody.textContent = MISCHIEF_NOTES[Math.floor(Math.random() * MISCHIEF_NOTES.length)];
+      pixelNoteEl.classList.add('show');
+      pet.vy = 2.8;
+      setTempExpr('happy', 2.2);
+      sfx.chirp();
+      say('嘿嘿，偷偷给你贴张像素小纸条 😈');
+    }
+
+    document.getElementById('note-close').addEventListener('click', () => {
+      pixelNoteEl.classList.remove('show');
+      pet.targetX = (Math.random() - 0.5) * 2.4;
+      say('被发现啦！溜了溜了 🐾');
+    });
+
+    function toggleMischief(instantShow) {
+      runtime.mischiefMode = !runtime.mischiefMode;
+      document.getElementById('act-mischief').classList.toggle('active', runtime.mischiefMode);
+      if (runtime.mischiefMode || instantShow) {
+        runtime.mischiefTimer = 14.0;
+        showMischiefNote();
+      } else {
+        pixelNoteEl.classList.remove('show');
+        say('好吧，乖乖听话不捣蛋了 😇');
+      }
+    }
+
+    // Typing Companion + Combo Flame
+    const comboPill = document.getElementById('combo-pill');
+    function triggerTypingKey() {
+      runtime.typingCombo += 1;
+      runtime.typingDecay = 1.6;
+      laptopG.visible = true;
+      pet.scaleY = 0.90;
+      sfx.keyClick();
+      comboPill.textContent = `⌨️ 敲码连击 x${runtime.typingCombo}${runtime.typingCombo >= 8 ? ' 🔥' : ''}`;
+      comboPill.classList.add('show');
+      if (runtime.typingCombo >= 8 && runtime.typingCombo % 4 === 0) {
+        spawnBurst(new THREE.Vector3(pet.x, pet.y + 1.5, pet.z), '#ff8833', 8);
+        setTempExpr('excited', 1.2);
+        if (runtime.typingCombo === 8) say('手速起飞！代码写冒烟啦 🔥');
+      }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') {
+        triggerTypingKey();
+      }
+    });
+
+    document.getElementById('act-room').addEventListener('click', () => openUtilityPanel('room'));
+    document.getElementById('act-disco').addEventListener('click', toggleDisco);
+    document.getElementById('act-mischief').addEventListener('click', () => toggleMischief(false));
+
+    // Late-night check (23:30 - 05:00)
+    function checkLateNight() {
+      const h = new Date().getHours();
+      const m = new Date().getMinutes();
+      const late = (h === 23 && m >= 30) || h < 5;
+      if (late !== runtime.sleepMode) {
+        runtime.sleepMode = late;
+        syncAccessories();
+        if (late) say('夜深啦，早点休息哦 zZ 🌙', 4000);
+      }
+    }
+    checkLateNight();
+    setInterval(checkLateNight, 60000);
+
+    // =========================================================================
+    // 11. ANIMATION & PHYSICS LOOP (WITH IDLE FPS THROTTLE)
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      updateCameraFraming();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    const projVec = new THREE.Vector3();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.elapsedTime;
+      pet.idleTime += dt;
+
+      // Pomodoro countdown
+      if (runtime.pomoActive) {
+        runtime.pomoRemain -= dt;
+        if (runtime.pomoRemain <= 0) {
+          runtime.pomoActive = false;
+          runtime.pomoRemain = 25 * 60;
+          document.getElementById('btn-pomo').classList.remove('active');
+          syncAccessories();
+          triggerBackflip();
+          say('番茄钟完成！快起身喝口水伸个懒腰 ☕🎉', 5000);
+        }
+        updateHUD();
+      }
+
+      // 1. Update World Tokens
+      for (let i = worldTokens.length - 1; i >= 0; i--) {
+        const tk = worldTokens[i];
+        tk.mesh.rotation.y += dt * 2.8;
+        if (tk.mesh.position.y > 0.34) {
+          tk.vy -= 14.0 * dt;
+          tk.mesh.position.y = Math.max(0.34, tk.mesh.position.y + tk.vy * dt);
+        } else {
+          tk.mesh.position.y = 0.34 + Math.sin(t * 4.0 + i) * 0.06;
+        }
+      }
+
+      // 2. Update Scurrying Red Bugs
+      for (let i = worldBugs.length - 1; i >= 0; i--) {
+        const bg = worldBugs[i];
+        bg.group.position.x += bg.vx * dt;
+        bg.group.position.z += bg.vz * dt;
+        if (Math.hypot(bg.group.position.x, bg.group.position.z) > 3.9) {
+          bg.vx *= -1; bg.vz *= -1;
+        }
+        bg.group.rotation.y = Math.atan2(bg.vx, bg.vz);
+        bg.group.position.y = Math.abs(Math.sin(t * 14.0 + bg.phase)) * 0.08;
+      }
+
+      // 3. Pet Autonomous AI Target Selection
+      let chasingBug = false;
+      let moveSpeed = 2.0;
+      let isWalking = false;
+
+      if (!pet.isDragged) {
+        if (worldBugs.length > 0) {
+          chasingBug = true;
+          moveSpeed = 4.2;
+          const b = worldBugs[0];
+          pet.targetX = b.group.position.x;
+          pet.targetZ = b.group.position.z;
+          if (Math.hypot(pet.x - pet.targetX, pet.z - pet.targetZ) < 0.9) {
+            // SMASH BUG INTO GREEN FIXED FIREWORK!
+            spawnBurst(new THREE.Vector3(pet.targetX, 0.4, pet.targetZ), '#5ee6a0', 26);
+            scene.remove(b.group);
+            worldBugs.splice(0, 1);
+            pet.vy = 4.2;
+            pet.scaleY = 0.68;
+            pet.scaleXZ = 1.28;
+            store.bugsSmashed += 1;
+            store.mood = Math.min(100, store.mood + 10);
+            addBond(12);
+            setTempExpr('happy', 1.8);
+            sfx.smash();
+            say(`${pickLine('bug')} (累计 ${store.bugsSmashed})`);
+          }
+        } else if (worldTokens.length > 0) {
+          moveSpeed = 3.5;
+          const tk = worldTokens[0];
+          pet.targetX = tk.mesh.position.x;
+          pet.targetZ = tk.mesh.position.z;
+          if (Math.hypot(pet.x - pet.targetX, pet.z - pet.targetZ) < 0.85 && tk.mesh.position.y < 1.0) {
+            spawnBurst(tk.mesh.position, '#ffd966', 18);
+            scene.remove(tk.mesh);
+            worldTokens.splice(0, 1);
+            store.tokens = Math.min(100, store.tokens + 14);
+            store.energy = Math.min(100, store.energy + 8);
+            addBond(10);
+            pet.scaleY = 1.26;
+            pet.scaleXZ = 0.82;
+            setTempExpr('happy', 1.6);
+            sfx.eat();
+            say(pickLine('eat'));
+          }
+        } else if (runtime.laserMode && laserDot.visible) {
+          moveSpeed = 4.6;
+          pet.targetX = laserDot.position.x;
+          pet.targetZ = laserDot.position.z;
+          setTempExpr('excited', 0.3);
+        } else if (runtime.pomoActive) {
+          pet.targetX = 0;
+          pet.targetZ = 0;
+          moveSpeed = 1.8;
+        } else {
+          // Autonomous Living Habit Scheduler when idle
+          if (pet.habit !== 'none') {
+            pet.habitDur -= dt;
+            if (pet.habitDur <= 0) {
+              if (pet.habit === 'microNap') {
+                pet.vy = 2.4;
+                pet.scaleY = 1.22;
+                setTempExpr('idle', 1.0);
+                say(pickLine('nap'), 2400);
+              }
+              pet.habit = 'none';
+              pet.habitTimer = 4.2 + Math.random() * 4.5;
+            }
+          } else {
+            pet.habitTimer -= dt;
+            if (pet.habitTimer <= 0 && !runtime.sleepMode) {
+              const pool = ['tilt', 'dance', 'stretch', 'think', 'peek', 'spin'];
+              if (pet.idleTime > 12) pool.push('microNap', 'microNap');
+              pet.habit = pool[Math.floor(Math.random() * pool.length)];
+              if (pet.habit === 'tilt') { pet.habitDur = 2.6; say(pickLine('peek'), 2400); }
+              else if (pet.habit === 'dance') { pet.habitDur = 3.0; setTempExpr('happy', 3.0); sfx.chirp(); say(pickLine('dance'), 2600); }
+              else if (pet.habit === 'stretch') { pet.habitDur = 2.0; setTempExpr('happy', 2.0); }
+              else if (pet.habit === 'think') { pet.habitDur = 3.2; say(pickLine('think'), 2800); }
+              else if (pet.habit === 'microNap') { pet.habitDur = 3.8; setTempExpr('sleep', 3.8); }
+              else if (pet.habit === 'spin') { pet.habitDur = 1.2; pet.vy = 3.0; sfx.chirp(); }
+              else if (pet.habit === 'peek') {
+                pet.habitDur = 2.8;
+                pet.targetX = (Math.random() - 0.5) * 1.1;
+                pet.targetZ = window.innerWidth < 640 ? 1.8 : 2.6;
+                say(pickLine('peek'), 2600);
+              }
+            }
+          }
+
+          pet.wanderTimer -= dt;
+          if (pet.wanderTimer <= 0 && pet.habit === 'none') {
+            pet.wanderTimer = 3.0 + Math.random() * 4.2;
+            const a = Math.random() * Math.PI * 2;
+            const r = Math.random() * (window.innerWidth < 640 ? 1.5 : 2.6);
+            pet.targetX = Math.cos(a) * r;
+            pet.targetZ = Math.sin(a) * r;
+          }
+        }
+
+        // Disney Anticipation pause right before sprinting to a Bug or Token
+        if (pet.anticipateTimer > 0) {
+          pet.anticipateTimer -= dt;
+          moveSpeed = 0;
+        }
+
+        // Move toward target with Bouncy Hop-Waddle Gait + Sprint Dust Puffs!
+        const dx = pet.targetX - pet.x;
+        const dz = pet.targetZ - pet.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 0.14 && !runtime.sleepMode && moveSpeed > 0 && pet.habit !== 'microNap' && pet.habit !== 'dance') {
+          isWalking = true;
+          const step = Math.min(dist, moveSpeed * dt);
+          pet.x += (dx / dist) * step;
+          pet.z += (dz / dist) * step;
+          const desiredRot = Math.atan2(dx, dz);
+          let dRot = desiredRot - pet.rotY;
+          while (dRot > Math.PI) dRot -= Math.PI * 2;
+          while (dRot < -Math.PI) dRot += Math.PI * 2;
+          pet.rotY += dRot * Math.min(1, dt * 8.5);
+          pet.walkPhase += dt * moveSpeed * 6.2;
+
+          // Sprinting dust puffs
+          if (moveSpeed > 3.2) {
+            pet.dustTimer -= dt;
+            if (pet.dustTimer <= 0) {
+              pet.dustTimer = 0.14;
+              spawnBurst(new THREE.Vector3(pet.x, 0.08, pet.z), '#e6d8cc', 2);
+            }
+          }
+        } else {
+          // Gently turn face toward user's cursor when idle so he feels aware of you!
+          const curiousRot = pet.habit === 'spin' ? (pet.rotY + dt * 9.0) : (pointerNdc.x * 0.42);
+          pet.rotY += (curiousRot - pet.rotY) * Math.min(1, dt * 4.0);
+        }
+
+        // Gravity & Floor Bounce
+        if (pet.y > 0 || pet.vy !== 0) {
+          pet.vy -= 16.5 * dt;
+          pet.y += pet.vy * dt;
+          pet.x = Math.max(-4.1, Math.min(4.1, pet.x + pet.vx * dt));
+          pet.vx *= 0.92;
+          if (pet.y <= 0) {
+            pet.y = 0;
+            if (pet.vy < -2.0) {
+              pet.scaleY = 0.72;
+              pet.scaleXZ = 1.24;
+            }
+            pet.vy = 0;
+          }
+        }
+      }
+
+      // 4. Squash & Stretch Spring Recovery
+      pet.scaleVelY += ((1.0 - pet.scaleY) * 120.0 - pet.scaleVelY * 11.0) * dt;
+      pet.scaleY += pet.scaleVelY * dt;
+      pet.scaleXZ = 1.0 + (1.0 - pet.scaleY) * 0.55;
+
+      // Backflip rotation
+      if (pet.backflip > 0) {
+        pet.backflip = Math.max(0, pet.backflip - dt * 1.45);
+        clawdBodyPivot.rotation.x = -(1.0 - pet.backflip) * Math.PI * 2;
+      } else {
+        clawdBodyPivot.rotation.x = 0;
+      }
+
+      // Organic Hop-Waddle, Dance, Tilt, Stretch & Micro-Nap Body Language!
+      let targetTiltZ = 0;
+      let targetLeanX = 0;
+      let hopY = 0;
+      let habitScaleY = 1.0;
+
+      if (isWalking) {
+        hopY = Math.abs(Math.sin(pet.walkPhase)) * (moveSpeed > 3.2 ? 0.22 : 0.13);
+        targetTiltZ = Math.sin(pet.walkPhase) * 0.14;
+        targetLeanX = moveSpeed > 3.2 ? 0.14 : 0.06;
+      } else if (pet.habit === 'tilt') {
+        targetTiltZ = 0.22;
+        targetLeanX = -0.05;
+      } else if (pet.habit === 'dance') {
+        hopY = Math.abs(Math.sin(t * 9.0)) * 0.18;
+        targetTiltZ = Math.sin(t * 9.0) * 0.20;
+      } else if (pet.habit === 'stretch') {
+        habitScaleY = 1.0 + Math.sin((1.0 - pet.habitDur / 2.0) * Math.PI) * 0.28;
+        targetLeanX = -0.10;
+      } else if (pet.habit === 'think') {
+        targetLeanX = -0.12;
+        targetTiltZ = Math.sin(t * 2.2) * 0.08;
+      } else if (pet.habit === 'microNap' || runtime.sleepMode) {
+        // Adorable sleepy head-bobbing nod!
+        targetLeanX = 0.12 + Math.pow(Math.max(0, Math.sin(t * 2.2)), 3.0) * 0.18;
+        habitScaleY = 0.90;
+      }
+
+      pet.tiltZ += (targetTiltZ - pet.tiltZ) * Math.min(1, dt * 9.0);
+      pet.leanX += (targetLeanX - pet.leanX) * Math.min(1, dt * 8.0);
+
+      // Leg & Arm Animation
+      const kicking = pet.isDragged
+        ? Math.sin(t * 26.0) * 0.62
+        : (isWalking ? Math.sin(pet.walkPhase) * 0.48 : (pet.habit === 'dance' ? Math.sin(t * 14.0) * 0.35 : 0));
+      legs.forEach((leg, i) => {
+        leg.rotation.x = (i % 2 === 0 ? 1 : -1) * kicking;
+      });
+      if (pet.habit === 'dance') {
+        leftArm.rotation.z = 0.45 + Math.sin(t * 9.0) * 0.45;
+        rightArm.rotation.z = -0.45 + Math.sin(t * 9.0) * 0.45;
+      } else if (pet.habit === 'stretch') {
+        leftArm.rotation.z = 0.65;
+        rightArm.rotation.z = -0.65;
+      } else {
+        leftArm.rotation.z = runtime.pomoActive ? Math.sin(t * 16.0) * 0.25 : (pet.isDragged ? 0.65 : (isWalking ? Math.sin(pet.walkPhase) * 0.22 : Math.sin(t * 2.5) * 0.06));
+        rightArm.rotation.z = runtime.pomoActive ? -Math.sin(t * 16.0 + 1.5) * 0.25 : (pet.isDragged ? -0.65 : (isWalking ? -Math.sin(pet.walkPhase) * 0.22 : -Math.sin(t * 2.5) * 0.06));
+      }
+
+      // Starburst visibility (hunting Bugs, autonomous thinking, or Pomodoro!)
+      starburstGroup.visible = chasingBug || runtime.pomoActive || pet.backflip > 0 || pet.habit === 'think';
+      starburstGroup.rotation.z = -t * 3.4;
+      if (accGroups.sprout.visible) {
+        accGroups.sprout.rotation.z = Math.sin(t * 4.5 + pet.walkPhase) * 0.16;
+      }
+
+      // Apply Transform
+      const breath = 1.0 + Math.sin(t * 2.8) * 0.03;
+      clawdRoot.position.set(pet.x, pet.y + hopY, pet.z);
+      clawdRoot.rotation.y = pet.rotY;
+      clawdBodyPivot.rotation.z = pet.tiltZ;
+      if (pet.backflip <= 0) clawdBodyPivot.rotation.x = pet.leanX;
+      const sxz = pet.scaleXZ * (1.0 + (1.0 - habitScaleY) * 0.4);
+      clawdBodyPivot.scale.set(sxz, pet.scaleY * breath * habitScaleY, sxz);
+
+      // 5. Expression & Blinking
+      if (pet.exprTimer > 0) {
+        pet.exprTimer -= dt;
+        if (pet.exprTimer <= 0) pet.expr = 'idle';
+      }
+      pet.blinkTimer -= dt;
+      if (pet.blinkTimer <= 0) {
+        pet.isBlinking = !pet.isBlinking;
+        pet.blinkTimer = pet.isBlinking ? 0.12 : (2.4 + Math.random() * 3.2);
+      }
+      const activeExpr = runtime.cpuOverload ? 'overload' : (runtime.sleepMode ? 'sleep' : pet.expr);
+      pet.gazeX += (pointerNdc.x - pet.gazeX) * Math.min(1, dt * 8.0);
+      pet.gazeY += (pointerNdc.y - pet.gazeY) * Math.min(1, dt * 8.0);
+      drawFace(activeExpr, pet.gazeX, pet.gazeY, pet.isBlinking);
+
+      // 5B. Seasonal Skin Ambient Particles (Winter Snowflakes / Matrix Code Rain / Golden Sparkles)
+      if (store.skin !== 'classic' && Math.random() < 0.22) {
+        const col = store.skin === 'winter' ? '#e8f7ff' : (store.skin === 'matrix' ? '#36f588' : '#ffe070');
+        const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: col }));
+        m.position.set(pet.x + (Math.random() - 0.5) * 3.8, 3.6, pet.z + (Math.random() - 0.5) * 2.8);
+        scene.add(m);
+        burstParticles.push({ mesh: m, vx: (Math.random() - 0.5) * 0.4, vy: -1.4 - Math.random() * 0.8, vz: 0, life: 1.5 });
+      }
+
+      // 5C. Coffee Machine Steam Puffs & Cactus Gentle Sway
+      if (store.furniture.coffee && Math.random() < 0.08) {
+        const sm = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+        sm.position.set(-2.35 + (Math.random() - 0.5) * 0.2, 0.55, -1.30);
+        scene.add(sm);
+        burstParticles.push({ mesh: sm, vx: 0, vy: 1.1, vz: 0, life: 0.75 });
+      }
+      if (store.furniture.cactus) {
+        furnitureGroups.cactus.rotation.z = Math.sin(t * 2.0) * 0.03;
+      }
+
+      // 5D. Audio-Reactive Disco Bass Bounce & Mic Reaction
+      if (runtime.discoMode) {
+        if (micAnalyser && micData) {
+          micAnalyser.getByteFrequencyData(micData);
+          const bass = (micData[1] + micData[2] + micData[3]) / (3 * 255);
+          runtime.discoBeat = Math.max(runtime.discoBeat * 0.85, bass * 1.4);
+          if (bass > 0.68 && pet.y <= 0.05) {
+            pet.vy = 3.4;
+            setTempExpr('excited', 0.8);
+          }
+        } else {
+          runtime.discoBeat *= 0.88;
+        }
+        clawdBodyPivot.rotation.z += Math.sin(t * 14.0) * (0.14 + runtime.discoBeat * 0.24);
+        clawdBodyPivot.scale.y *= (1.0 + runtime.discoBeat * 0.16);
+      }
+
+      // 5E. Mischief Auto-Note Timer & Typing Combo Decay
+      if (runtime.mischiefMode) {
+        runtime.mischiefTimer -= dt;
+        if (runtime.mischiefTimer <= 0) {
+          runtime.mischiefTimer = 15.0 + Math.random() * 8.0;
+          showMischiefNote();
+        }
+      }
+      if (runtime.typingDecay > 0) {
+        runtime.typingDecay -= dt;
+        leftArm.rotation.z = Math.sin(t * 36.0) * 0.35;
+        rightArm.rotation.z = -Math.sin(t * 36.0 + 1.5) * 0.35;
+        if (runtime.typingDecay <= 0) {
+          runtime.typingCombo = 0;
+          comboPill.classList.remove('show');
+          syncAccessories();
+        }
+      }
+
+      // 6. Update 3D Burst Particles
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.life -= dt;
+        p.vy -= 9.0 * dt;
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.y += p.vy * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.mesh.rotation.x += dt * 6;
+        p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          burstParticles.splice(i, 1);
+        }
+      }
+
+      // Position Speech Bubble directly above Clawd in screen coordinates
+      projVec.set(pet.x, pet.y + 2.68, pet.z).project(camera);
+      const sx = (projVec.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-projVec.y * 0.5 + 0.5) * window.innerHeight;
+      speechEl.style.left = `${sx}px`;
+      speechEl.style.top = `${Math.max(window.innerWidth < 640 ? 175 : 58, sy)}px`;
+
+      renderer.render(scene, camera);
+    }
+
+    say('你好呀！我是小橘怪 Clawd，双击我打开待办和剪贴板 ✨', 4200);
+    animate();
+  })();
+  </script>
+</body>
+</html>
